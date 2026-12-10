@@ -14,8 +14,11 @@ import { countryCodeFromText } from "../lib/countryGroups";
 import { matchesSearch, orderCategories, type CategoryEntry } from "../lib/categoryPreferences";
 import type { CategoryPreferences } from "../../shared/settings";
 import CategoryManager from "./CategoryManager";
+import type { SearchProgress } from "../lib/progressiveSearch";
 
 type Props = {
+  searching: boolean;
+  searchProgress: SearchProgress | null;
   channels: Channel[];
   groupsOverride?: Array<{ name: string; count?: number; loading?: boolean }>;
   activeGroup: string;
@@ -119,7 +122,7 @@ export default function AppLayout(props: Props): ReactElement {
           <PlaylistImport
             playlistUrl={props.playlistUrl}
             playlistLabel={props.playlistLabel}
-            loadState={props.loadState}
+            loadState={props.searching ? "ready" : props.loadState}
             onOpenFile={props.onOpenFile}
             onLoadUrl={props.onLoadUrl}
             onPlaylistUrlChange={props.onPlaylistUrlChange}
@@ -131,7 +134,8 @@ export default function AppLayout(props: Props): ReactElement {
           onChange={props.onQueryChange}
           onSearch={props.onSearch}
           total={filteredChannels.length}
-          isLoading={props.loadState === "loading"}
+          isLoading={props.searching}
+          progress={props.searchProgress}
           scopeLabel={props.section === "series" ? "series" : props.section === "movies" ? "films" : "zenders"}
           countries={countryOptions}
           hiddenCountries={props.hiddenCountries}
@@ -161,6 +165,8 @@ export default function AppLayout(props: Props): ReactElement {
             <GroupSidebar groups={groups} activeGroup={props.activeGroup} onSelectGroup={props.onSelectGroup} />
           </div>
           <ChannelList
+            loading={props.searching}
+            showPartialWhileLoading={props.searching}
             channels={filteredChannels}
             activeChannelId={props.activeChannel?.id ?? null}
             favoriteKeys={props.favoriteKeys}

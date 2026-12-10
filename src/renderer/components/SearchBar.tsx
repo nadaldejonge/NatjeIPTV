@@ -1,11 +1,13 @@
 import type { ReactElement } from "react";
 import { useRef } from "react";
-import { Filter, Loader2, Search } from "lucide-react";
+import { AlertCircle, CheckCircle2, Filter, Loader2, Search } from "lucide-react";
+import type { SearchProgress } from "../lib/progressiveSearch";
 
 type Props = {
   value: string;
   total: number;
   isLoading: boolean;
+  progress?: SearchProgress | null;
   scopeLabel: string;
   countries: string[];
   hiddenCountries: string[];
@@ -18,6 +20,7 @@ export default function SearchBar({
   value,
   total,
   isLoading,
+  progress,
   scopeLabel,
   countries,
   hiddenCountries,
@@ -68,7 +71,19 @@ export default function SearchBar({
           </div>
         </details>
       )}
-      <div className="counter">{total} zichtbaar</div>
+      <div className="counter">{isLoading ? "Zoeken…" : `${total} zichtbaar`}</div>
+      {progress && <div className="desktop-search-feedback" data-phase={progress.phase} role={progress.phase === "error" ? "alert" : "status"} aria-live="polite" aria-atomic="true">
+        {isLoading ? <span className="desktop-search-spinner" aria-hidden="true" /> : progress.phase === "done" ? <CheckCircle2 size={24} aria-hidden="true" /> : <AlertCircle size={24} aria-hidden="true" />}
+        <div className="desktop-search-message">
+          <strong>{isLoading ? "Bezig met zoeken…" : progress.phase === "done" ? "Zoeken afgerond" : progress.phase === "cancelled" ? "Druk op Zoeken" : "Zoeken niet voltooid"}</strong>
+          <span>{progress.message}</span>
+        </div>
+        {isLoading && <div className="desktop-search-counts">
+          <strong>{progress.results} resultaten</strong>
+          <span>{progress.total ? `${progress.completed}/${progress.total} categorieën doorzocht` : "Provider benaderen…"}</span>
+        </div>}
+        {isLoading && <progress className="desktop-search-progress" aria-label="Categorieën doorzocht" max={progress.total || 1} value={progress.total ? progress.completed : undefined} />}
+      </div>}
     </div>
   );
 }

@@ -22,7 +22,7 @@ import { captureTvFocus, restoreTvFocus } from "./lib/tvFocus";
 import { normalizeEpg } from "../shared/epg";
 import StartupScreen from "./components/StartupScreen";
 import { countryCodeFromText, restoreCountrySelection } from "./lib/countryGroups";
-import { processSearchChunks, searchCategories } from "./lib/progressiveSearch";
+import { processSearchChunks, searchCategories, type SearchProgress } from "./lib/progressiveSearch";
 import type { StoredSettings, CategoryPreferences } from "../shared/settings";
 import { type CategoryEntry, emptyCategoryPreferences, matchesSearch, orderCategories } from "./lib/categoryPreferences";
 
@@ -68,6 +68,7 @@ export default function App(): ReactElement {
   const [status, setStatus] = useState("Klaar");
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [loadingGroup, setLoadingGroup] = useState<string | null>(null);
+  const [searchProgress, setSearchProgress] = useState<SearchProgress | null>(null);
   const [programmeInfo, setProgrammeInfo] = useState<XtreamEpgListing[]>([]);
   const [mpvAvailable, setMpvAvailable] = useState(false);
   const [hiddenCountries, setHiddenCountries] = useState<string[]>([]);
@@ -102,7 +103,7 @@ export default function App(): ReactElement {
   const screenRef = useRef<Screen>("start");
   screenRef.current = screen;
   useEffect(() => {
-    if (screen !== "player") { contentRequests.current.invalidate(); setLoadingGroup(null); }
+    if (screen !== "player") { contentRequests.current.invalidate(); setLoadingGroup(null); setSearchProgress(null); }
   }, [screen]);
 
   function showErrorDetails(error: unknown, title: string, retry: () => void): void {
@@ -398,6 +399,7 @@ export default function App(): ReactElement {
     setCategoryPreferences(next);
     // Stop older searches from publishing against filters captured before this change.
     contentRequests.current.invalidate(); setLoadingGroup(null); setLoadState("ready");
+    setSearchProgress(null);
     const active = categoryEntries.find((item) => item.name === activeGroup);
     if (active && preferences.hidden.includes(active.key)) {
       setActiveGroup(portal ? "Favorieten" : "Alle kanalen"); setChannels(portal ? favorites.filter((item) => item.section === section) : playlistChannels); setQuery("");
@@ -424,6 +426,7 @@ export default function App(): ReactElement {
   }, [episodeChannels.length, favorites, hiddenCountries, loadingGroup, portal, recentWatched, screen, section, orderedCategoryEntries, currentCategoryPreferences]);
 
   function enterSection(nextSection: Section): void {
+    setSearchProgress(null);
     contentRequests.current.invalidate();
     setLoadState("ready"); setLoadingGroup(null);
     setSection(nextSection);
@@ -642,6 +645,7 @@ export default function App(): ReactElement {
   }
 
   const selectGroup = useEvent(async (group: string): Promise<void> => {
+    setSearchProgress(null);
     const ticket = contentRequests.current.begin();
     setActiveGroup(group);
     setActiveChannelId(null);
@@ -738,6 +742,8 @@ export default function App(): ReactElement {
     }
 
     if (!portal) {
+      const count = playlistChannels.filter((channel) => !isHiddenCountryGroup(channel.group) && !isHiddenCategory(channel.group, channel.meta?.categoryId) && matchesSearch(channel.name, channel.group, term)).length;
+      setSearchProgress({ query: term, phase: "done", results: count, completed: 1, total: 1, message: `${count} resultaten gevonden voor “${term}” in de playlist.` });
       setChannels(playlistChannels); setActiveGroup("Alle kanalen");
       setStatus("Zoeken doorzoekt de volledige playlist.");
       return;
@@ -763,11 +769,13 @@ export default function App(): ReactElement {
       setChannels(next);
       if (section === "series") { setSeriesChannels(next); setLoadedSeries([...seriesResults.values()]); }
       setStatus(`Zoeken… ${next.length} resultaten gevonden`);
+      setSearchProgress((current) => current?.query === term && current.phase === "searching" ? { ...current, results: next.length } : current);
     };
 
     try {
       setLoadState("loading");
       setLoadingGroup("search");
+      setSearchProgress({ query: term, phase: "searching", results: 0, completed: 0, total: 0, message: `Provider doorzoeken naar “${term}”…` });
       setActiveGroup(`Zoeken: ${term}`);
       setActiveChannelId(null);
       if (section === "series") { setEpisodeChannels([]); setActiveSeriesName(null); }
@@ -781,12 +789,14 @@ export default function App(): ReactElement {
       const categories = orderCategories(sectionCategories.map((item) => ({ ...item, key: `xtream:${item.category_id}` })), currentCategoryPreferences.order)
         .filter((item) => !isHiddenCountryGroup(item.category_name) && !isHiddenCategory(item.category_name, String(item.category_id)));
       const completed = new Set(catalogue?.categoryIds ?? []);
+      setSearchProgress((current) => current?.query === term ? { ...current, total: categories.length } : current);
       const catalogueCoversSelection = Boolean(catalogue && (!catalogue.categoryIds || categories.every((item) => completed.has(String(item.category_id)))));
       const markComplete = (id: string): void => {
         if (!isCurrent() || !id) return;
         completed.add(String(id));
         const count = categories.filter((item) => completed.has(String(item.category_id))).length;
         setStatus(`Zoeken… ${results.size} resultaten · ${count}/${categories.length} categorieën gecontroleerd`);
+        setSearchProgress((current) => current?.query === term ? { ...current, completed: count, results: results.size } : current);
       };
       let bulkComplete = false;
       const loadCategory = async (categoryId: string): Promise<void> => {
@@ -842,12 +852,17 @@ export default function App(): ReactElement {
       if (!isCurrent()) return;
       if (attempted > 0 && errors.length === attempted && results.size === 0 && completed.size === 0) throw errors[0];
       if (!bulkComplete) catalogueCache.current.set(catalogueKey, { channels: [...allChannels.values()], series: [...seriesResults.values()], categoryIds: [...completed] });
-      setStatus(`${results.size} ${section === "live" ? "zenders" : section === "movies" ? "films" : "series"} gevonden voor “${term}”${errors.length ? " · Niet alle categorieën konden worden gecontroleerd. Probeer opnieuw." : ""}`);
+      const message = categories.length === 0
+        ? "Geen zichtbare categorieën om te doorzoeken. Zet een categorie of land aan."
+        : `${results.size} ${section === "live" ? "zenders" : section === "movies" ? "films" : "series"} gevonden voor “${term}”${errors.length ? " · Niet alle categorieën konden worden gecontroleerd. Probeer opnieuw." : ""}`;
+      setStatus(message);
+      setSearchProgress({ query: term, phase: categories.length === 0 ? "error" : "done", results: results.size, completed: bulkComplete ? categories.length : categories.filter((item) => completed.has(String(item.category_id))).length, total: categories.length, message });
       setLoadState("ready");
     } catch (error) {
       if (!contentRequests.current.isCurrent(ticket)) return;
       setLoadState("error");
       setStatus(error instanceof Error ? error.message : "Zoeken mislukt.");
+      setSearchProgress((current) => current?.query === term ? { ...current, phase: "error", message: error instanceof Error ? error.message : "Zoeken mislukt. Probeer opnieuw." } : current);
       showErrorDetails(error, "Zoeken mislukt", () => {
         setErrorDetails(null);
         void searchCurrentSection();
@@ -886,12 +901,15 @@ export default function App(): ReactElement {
   });
 
   const changeQuery = useEvent((value: string): void => {
+    const changed = value !== queryRef.current;
     queryRef.current = value;
-    if (loadingGroup === "search") { contentRequests.current.invalidate(); setLoadingGroup(null); setLoadState("ready"); }
+    if (changed && loadingGroup === "search") { contentRequests.current.invalidate(); setLoadingGroup(null); setLoadState("ready"); }
+    if (changed) setSearchProgress((current) => !value.trim() ? null : current ? { query: value, phase: "cancelled", results: 0, completed: 0, total: 0, message: "Zoektekst gewijzigd. Druk op Zoeken om deze zoekopdracht uit te voeren." } : null);
     setQuery(value);
   });
 
   async function openSeries(channel: Channel): Promise<void> {
+    setSearchProgress(null);
     const ticket = contentRequests.current.begin();
     setLoadingGroup(null);
     const seriesId = seriesIdFromChannel(channel);
@@ -1001,6 +1019,7 @@ export default function App(): ReactElement {
     restoredSettings.current.countryFilterAllowed = nextAllowed;
     setHiddenCountries(next);
     contentRequests.current.invalidate(); setLoadingGroup(null); setLoadState("ready");
+    setSearchProgress(null);
     void electronApi.updateSettings({ hiddenCountries: next, categoryPreferences: preferences, countryFilterAllowed: nextAllowed });
   }
 
@@ -1172,6 +1191,8 @@ export default function App(): ReactElement {
   return (
     <>
     <AppLayout
+      searchProgress={searchProgress}
+      searching={loadingGroup === "search" && loadState === "loading"}
       channels={visibleChannels}
       categoryEntries={categoryEntries}
       categoryPreferences={currentCategoryPreferences}

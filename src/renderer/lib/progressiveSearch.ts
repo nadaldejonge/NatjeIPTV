@@ -1,3 +1,12 @@
+export type SearchProgress = {
+  query: string;
+  phase: "searching" | "done" | "error" | "cancelled";
+  results: number;
+  completed: number;
+  total: number;
+  message: string;
+};
+
 /** Keep rendering/focus responsive while a completed provider response is processed. */
 export async function processSearchChunks<T>(
   values: T[], onChunk: (chunk: T[]) => void, isCurrent: () => boolean, size = 300

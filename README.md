@@ -4,9 +4,11 @@ Natje's IPTV player for **Android TV and Windows**, built with React, TypeScript
 
 ## Download
 
-[Download the Windows 0.1.18 installer](https://github.com/nadaldejonge/NatjeIPTV/releases/download/v0.1.18/Natje-IPTV-Windows-Setup-0.1.18.exe).
+[Download the Windows 0.1.19 installer](https://github.com/nadaldejonge/NatjeIPTV/releases/download/v0.1.19/Natje-IPTV-Windows-Setup-0.1.19.exe).
 
-Windows 0.1.18 adds one integrated playback panel with a draggable timeline, 10-second backward/forward buttons, playback controls, audio/subtitle selection and the existing brightness slider. It fixes the enlarged search-input focus outline and keeps search results visible while more categories load. Country filters recognise 4K/8K groups and aliases such as UK/GB; restrictive saved selections also exclude unclassified and newly added regions until enabled. Existing login details, preferences, history and cache use the same application profile. Subtitle/audio selection is available in the built-in player for supported streams; MPV also prefers Dutch subtitles for formats played externally.
+Windows 0.1.19 restores prominent search feedback: an animated spinner, result counts, categories searched, and explicit completion, failure or changed-query messages. A repeated input event containing the submitted text no longer cancels an active search. Search results stay visible as they arrive, and empty results show a loading animation while the search is still running.
+
+Windows also includes one integrated playback panel with a draggable timeline, 10-second backward/forward buttons, playback controls, audio/subtitle selection and the existing brightness slider. Country filters recognise 4K/8K groups and aliases such as UK/GB; restrictive saved selections also exclude unclassified and newly added regions until enabled. Existing login details, preferences, history and cache use the same application profile. Subtitle/audio selection is available in the built-in player for supported streams; MPV also prefers Dutch subtitles for formats played externally.
 
 [Download the Android TV 0.1.16 APK](https://github.com/nadaldejonge/NatjeIPTV/releases/tag/v0.1.16).
 

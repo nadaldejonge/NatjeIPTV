@@ -106,8 +106,10 @@ export default function ChannelList({
         }
       }}
     >
-      {loading && tvMode && !(showPartialWhileLoading && channels.length > 0) ? (
-        <div className="tv-list-state" role="status" aria-label="Zenders laden">{showSpinner && <span className="tv-spinner" />}</div>
+      {loading && !(showPartialWhileLoading && channels.length > 0) ? (
+        <div className={tvMode ? "tv-list-state" : "desktop-list-loading"} role="status" aria-label={tvMode ? "Zenders laden" : "Zoeken bezig"}>
+          {tvMode ? showSpinner && <span className="tv-spinner" /> : <><span className="desktop-search-spinner" aria-hidden="true" /><strong>Zoeken…</strong><span>Resultaten verschijnen zodra ze binnenkomen.</span></>}
+        </div>
       ) : channels.length === 0 ? (
         <div className="empty-state">{loadError ? <>Laden mislukt. <button data-focus-key="list-retry" onClick={onRetry}>Opnieuw proberen</button></> : "Geen kanalen om te tonen"}</div>
       ) : (
