@@ -6,6 +6,7 @@ import type { StoredSettings } from "../shared/settings.js";
 export type { StoredSettings } from "../shared/settings.js";
 
 const settingsFile = (): string => path.join(app.getPath("userData"), "settings.json");
+let pendingUpdate: Promise<unknown> = Promise.resolve();
 
 export async function readSettings(): Promise<StoredSettings> {
   try {
@@ -22,11 +23,17 @@ export async function readSettings(): Promise<StoredSettings> {
 
 export async function writeSettings(settings: StoredSettings): Promise<StoredSettings> {
   await fs.mkdir(path.dirname(settingsFile()), { recursive: true });
-  await fs.writeFile(settingsFile(), JSON.stringify(settings, null, 2), "utf8");
+  const temporary = settingsFile() + ".tmp";
+  await fs.writeFile(temporary, JSON.stringify(settings, null, 2), "utf8");
+  await fs.rename(temporary, settingsFile());
   return settings;
 }
 
-export async function updateSettings(patch: Partial<StoredSettings>): Promise<StoredSettings> {
-  const current = await readSettings();
-  return writeSettings({ ...current, ...patch });
+export function updateSettings(patch: Partial<StoredSettings>): Promise<StoredSettings> {
+  const update = pendingUpdate.then(async () => {
+    const current = await readSettings();
+    return writeSettings({ ...current, ...patch });
+  });
+  pendingUpdate = update.catch(() => undefined);
+  return update;
 }

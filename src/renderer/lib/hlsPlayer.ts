@@ -101,16 +101,22 @@ export function attachStream(video: HTMLVideoElement, url: string, options: Atta
         subtitleTracks: Array.from(video.textTracks).map((track, index) => ({
           id: index,
           label: track.label || track.language || `Ondertiteling ${index + 1}`,
-          language: track.language
-        }))
+          language: track.language,
+          external: Array.from(video.querySelectorAll("track")).some((element) => element.track === track)
+        })).filter((track) => !track.external)
       });
     };
     video.textTracks.addEventListener?.("change", emitNativeTracks);
+    video.textTracks.addEventListener?.("addtrack", emitNativeTracks);
+    video.textTracks.addEventListener?.("removetrack", emitNativeTracks);
     nativeVideo.audioTracks?.addEventListener?.("change", emitNativeTracks);
     video.addEventListener("loadedmetadata", emitNativeTracks);
     video.addEventListener("loadeddata", emitNativeTracks);
     return {
       destroy: () => {
+        video.textTracks.removeEventListener?.("change", emitNativeTracks);
+        video.textTracks.removeEventListener?.("addtrack", emitNativeTracks);
+        video.textTracks.removeEventListener?.("removetrack", emitNativeTracks);
         video.removeEventListener("loadedmetadata", emitNativeTracks);
         video.removeEventListener("loadeddata", emitNativeTracks);
         nativeVideo.audioTracks?.removeEventListener?.("change", emitNativeTracks);

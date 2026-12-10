@@ -7,7 +7,7 @@ export default defineConfig({
   root: ".",
   base: "./",
   publicDir: "src/renderer/public",
-  server: { watch: { ignored: ["**/android/**", "**/artifacts/**", "**/dist/**", "**/logs/**"] } },
+  server: { watch: { ignored: ["**/android/**", "**/artifacts/**", "**/dist/**", "**/release/**", "**/logs/**"] } },
   build: {
     outDir: "dist/renderer",
     emptyOutDir: false

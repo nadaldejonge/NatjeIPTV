@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import {
   Captions,
@@ -39,7 +39,8 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
   const [hasError, setHasError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [audioTracks, setAudioTracks] = useState<PlayerTrack[]>([]);
-  const [subtitleTracks, setSubtitleTracks] = useState<PlayerTrack[]>([]);
+  const [streamSubtitleTracks, setSubtitleTracks] = useState<PlayerTrack[]>([]);
+  const subtitleChoiceRef = useRef(false);
   const [selectedAudio, setSelectedAudio] = useState<number>(-1);
   const [selectedSubtitle, setSelectedSubtitle] = useState<number>(-1);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -51,6 +52,10 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
   const [isPaused, setIsPaused] = useState(true);
   const [urlIndex, setUrlIndex] = useState(0);
   const [resolvedSubtitles, setResolvedSubtitles] = useState<Array<{ url: string; label: string; language: string }>>([]);
+  const subtitleTracks = useMemo(() => [
+    ...streamSubtitleTracks,
+    ...resolvedSubtitles.map((track, index) => ({ id: -2 - index, label: track.label, language: track.language }))
+  ], [streamSubtitleTracks, resolvedSubtitles]);
   const resumeTimeRef = useRef(0);
   const retryCountRef = useRef(0);
   const controlsTimerRef = useRef<number | null>(null);
@@ -106,6 +111,8 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
 
   useEffect(() => {
     setUrlIndex(0);
+    setSelectedSubtitle(-1);
+    subtitleChoiceRef.current = false;
   }, [channel?.id]);
 
   useEffect(() => {
@@ -118,7 +125,7 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
       return () => undefined;
     }
 
-    void Promise.all(
+    void Promise.allSettled(
       sourceTracks.map(async (track, index) => {
         const loaded = await electronApi.loadSubtitle(track.url);
         const blobUrl = URL.createObjectURL(new Blob([loaded.content], { type: "text/vtt" }));
@@ -130,10 +137,11 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
         };
       })
     )
-      .then((tracks) => {
+      .then((results) => {
         if (!cancelled) {
-          setResolvedSubtitles(tracks);
+          setResolvedSubtitles(results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
         }
+        else objectUrls.forEach((url) => URL.revokeObjectURL(url));
       })
       .catch(() => {
         if (!cancelled) {
@@ -148,27 +156,10 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
   }, [channel?.id, electronApi]);
 
   useEffect(() => {
-    if (resolvedSubtitles.length === 0) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      const video = videoRef.current;
-      if (!video) {
-        return;
-      }
-      const tracks = Array.from(video.textTracks).map((track, index) => ({
-        id: index,
-        label: track.label || track.language || `Ondertiteling ${index + 1}`,
-        language: track.language
-      }));
-      if (tracks.length > 0) {
-        setSubtitleTracks(tracks);
-      }
-    }, 300);
-
-    return () => window.clearTimeout(timer);
-  }, [resolvedSubtitles]);
+    if (subtitleChoiceRef.current || !channel || channel.kind === "live") return;
+    const dutch = subtitleTracks.find((track) => /^(nl|nld|dut)(?:$|[-_])/i.test(track.language ?? "") || /\b(nederlands|dutch|nld|dut|nl)\b/i.test(track.label));
+    if (dutch) selectSubtitle(dutch.id);
+  }, [subtitleTracks, channel?.id]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -182,7 +173,6 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
     setAudioTracks([]);
     setSubtitleTracks([]);
     setSelectedAudio(-1);
-    setSelectedSubtitle(-1);
     setCurrentTime(0);
     setDuration(0);
     setIsPaused(true);
@@ -349,8 +339,10 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
   }
 
   function selectSubtitle(trackId: number): void {
+    subtitleChoiceRef.current = true;
     setSelectedSubtitle(trackId);
-    if (trackId === -1) {
+    videoRef.current?.querySelectorAll("track").forEach((element) => { element.track.mode = "disabled"; });
+    if (trackId < 0) {
       const video = videoRef.current;
       if (video) {
         Array.from(video.textTracks).forEach((track) => {
@@ -358,6 +350,10 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
         });
       }
       attachmentRef.current?.setSubtitleTrack(-1);
+      if (trackId <= -2 && videoRef.current) {
+        const external = videoRef.current.querySelectorAll("track")[-trackId - 2];
+        if (external) external.track.mode = "showing";
+      }
       return;
     }
     attachmentRef.current?.setSubtitleTrack(trackId);
@@ -486,7 +482,7 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
             {showAudioControls && (
               <label>
                 <Volume2 size={16} />
-                <select value={selectedAudio} disabled={audioTracks.length === 0} onChange={(event) => selectAudio(Number(event.target.value))}>
+                <select aria-label="Audiotaal" value={selectedAudio} disabled={audioTracks.length === 0} onChange={(event) => selectAudio(Number(event.target.value))}>
                   {audioTracks.length === 0 ? (
                     <option value={-1}>Standaard audio</option>
                   ) : (
@@ -502,7 +498,7 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
             {showSubtitleControls && (
               <label>
                 <Captions size={16} />
-                <select value={selectedSubtitle} disabled={subtitleTracks.length === 0} onChange={(event) => selectSubtitle(Number(event.target.value))}>
+                <select aria-label="Ondertiteling" value={selectedSubtitle} disabled={subtitleTracks.length === 0} onChange={(event) => selectSubtitle(Number(event.target.value))}>
                   <option value={-1}>Ondertiteling uit</option>
                   {subtitleTracks.map((track) => (
                     <option key={track.id} value={track.id}>

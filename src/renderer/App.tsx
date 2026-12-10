@@ -561,16 +561,20 @@ export default function App(): ReactElement {
       if (!loginRequests.current.isCurrent(ticket)) return;
       ++session.current; categoryCache.current.clear(); catalogueCache.current.clear(); epgCache.current.clear();
 
-      if (isTv) {
+      {
         const saved = restoredSettings.current;
         const hidden = migrateRegionFilters(
-          [...loadedPortal.liveCategories, ...loadedPortal.seriesCategories].map((item) => item.category_name),
+          [...loadedPortal.liveCategories, ...loadedPortal.seriesCategories, ...loadedPortal.vodCategories].map((item) => item.category_name),
           options?.auto ? saved.hiddenCountries ?? [] : hiddenCountries, saved.countryFilterVersion
         );
         setHiddenCountries(hidden);
         restoredSettings.current = { ...saved, hiddenCountries: hidden, countryFilterVersion: 2 };
         await electronApi.updateSettings({ hiddenCountries: hidden, countryFilterVersion: 2 });
         if (!loginRequests.current.isCurrent(ticket)) return;
+      }
+      if (isTv) {
+        const saved = restoredSettings.current;
+        const hidden = saved.hiddenCountries ?? [];
         setStartupStage("Eerste categorie en zenderafbeeldingen voorbereiden");
         const savedCategories = (options?.auto ? saved.categoryPreferences : categoryPreferences)?.live ?? emptyCategoryPreferences;
         const visible = orderCategories(loadedPortal.liveCategories.map((item) => ({ ...item, key: `xtream:${item.category_id}` })), savedCategories.order)

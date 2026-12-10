@@ -1,6 +1,6 @@
 {
   "name": "natjes-iptv-player",
-  "version": "0.1.0",
+  "version": "0.1.17",
   "description": "Natje's IPTV-player - a local Windows IPTV/M3U desktop player.",
   "author": "Natje",
   "private": true,

@@ -37,6 +37,7 @@ export function playWithMpv(url: string, startSeconds?: number): { ok: true } | 
       "--resume-playback=yes",
       "--save-position-on-quit=yes",
       "--keep-open=no",
+      "--slang=nl,nld,dut,nl-NL",
       ...(typeof startSeconds === "number" && Number.isFinite(startSeconds) && startSeconds > 2
         ? [`--start=${Math.max(0, Math.floor(startSeconds - 1))}`]
         : []),

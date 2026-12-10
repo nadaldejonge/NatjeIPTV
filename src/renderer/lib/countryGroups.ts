@@ -1,9 +1,9 @@
 /** Shared by categories, search, recent items and startup. Keep persisted country codes. */
 export function countryCodeFromText(value: string): string | null {
-  const text = value.trim().toUpperCase().replace(/^[\s\[({|:·•★]+/, "");
-  if (/^(?:ASIA|ASIAN|AZI[EË])(?=$|[\s\]|:._-])/.test(text)) return "ASIA";
-  if (/^(?:EX[\s_-]*(?:YU|U|YUGOSLAVIA)|EXXIU|EXXU)(?=$|[\s\]|:._-])/.test(text)) return "EX-YU";
-  const match = text.match(/^([A-Z]{2,3})(?=$|\s|[\]|:._-])/);
+  const text = value.normalize("NFKC").trim().toUpperCase().replace(/^[^\p{L}\p{N}]+/u, "");
+  if (/^(?:ASIA|ASIAN|AZI[EË])(?=$|[\s\p{P}\p{S}])/u.test(text)) return "ASIA";
+  if (/^(?:EX[\s_-]*(?:YU|U|YUGOSLAVIA)|EXXIU|EXXU)(?=$|[\s\p{P}\p{S}])/u.test(text)) return "EX-YU";
+  const match = text.match(/^([A-Z]{2,3})(?=$|[\s\p{P}\p{S}])/u);
   return match ? match[1] : null;
 }
 

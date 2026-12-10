@@ -70,7 +70,7 @@ test("Hold versnelt geleidelijk; maximum, loslaten en richting resetten", () => 
   assert.equal(navigationStep({key:"ArrowUp",repeat:true},6500),1);
 });
 test("ASIA en EX-YU varianten zijn filterbaar", () => {
-  for (const value of ["ASIA | Sport", "Asia: Nieuws", "Azië - TV"]) assert.equal(countryCodeFromText(value), "ASIA");
+  for (const value of ["ASIA | Sport", "Asia: Nieuws", "Azië - TV", "🌏 ASIA / Sport", "★ ASIA • TV"]) assert.equal(countryCodeFromText(value), "ASIA");
   for (const value of ["EX-YU | Sport", "EXYU | TV", "EXXIU - TV", "EX-U: TV"]) assert.equal(countryCodeFromText(value), "EX-YU");
   assert.equal(countryCodeFromText("NL | Algemeen"),"NL");
   assert.equal(countryCodeFromText("Favorieten"),null);

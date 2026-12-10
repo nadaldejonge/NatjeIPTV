@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { installFixture } from './fixtures/tv-platform.mjs';
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'C:/Users/nadal/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+try {
+  const page = await browser.newPage({ viewport: { width: 1420, height: 860 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*.invalid/**', route => route.abort());
+  await page.addInitScript(installFixture, { runtime: 'electron', categoryNames: ['NL | TV', 'BE | TV', 'US | TV', 'DE | TV', 'FR | TV', 'GB | TV', '🌏 ASIA / TV', '★ EX-YU • TV'], initialHiddenCountries: ['BE', 'US', 'DE', 'FR', 'GB'], streamCount: 20 });
+  await page.addInitScript(() => {
+    const api = window.__NATJE_TEST_PLATFORM__;
+    const portal = api.loadXtreamPortal;
+    api.loadXtreamPortal = async () => ({ ...await portal(), vodCategories: [{ category_id: '20', category_name: 'NL | Films' }] });
+    window.__fixture.settings.favorites = [{ id: 'subtitle-test', name: 'Subtitle test', group: 'NL | Films', section: 'movies', kind: 'movie', url: 'https://media.invalid/test.mp4', meta: { categoryId: '20', subtitles: [{ url: 'https://media.invalid/bad.srt', language: 'en', label: 'Broken' }, { url: 'https://media.invalid/nl.vtt', language: 'nl', label: 'Nederlands' }] } }];
+    api.loadSubtitle = async url => { if (url.includes('bad')) throw Error('unavailable'); return { content: 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nNederlandse tekst\n', format: 'vtt' }; };
+  });
+  await page.goto('http://127.0.0.1:5173');
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await page.locator('.hub-screen').waitFor();
+  assert.deepEqual(await page.evaluate(() => __fixture.settings.hiddenCountries), ['ASIA', 'BE', 'DE', 'EX-YU', 'FR', 'GB', 'US']);
+  console.log('PASS Windows migrates existing region filters without resetting login/favorites');
+  await page.getByRole('button', { name: /Live TV.*categorieen/ }).click();
+  assert.equal(await page.locator('.group-sidebar button').filter({ hasText: /ASIA|EX-YU|BE \|/ }).count(), 0);
+  const input = page.getByPlaceholder('Zoek zenders');
+  await input.fill('RTL'); await page.getByRole('button', { name: 'Zoeken', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('.status-bar')?.textContent.includes('gevonden voor'));
+  assert((await page.locator('.channel-row').allTextContents()).every(text => text.includes('RTL')));
+  await input.fill('NPO'); await input.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.status-bar')?.textContent.includes('gevonden voor “NPO”'));
+  assert((await page.locator('.channel-row').count()) > 0);
+  assert((await page.locator('.channel-row').allTextContents()).every(text => text.includes('NPO')));
+  assert((await page.evaluate(() => __fixture.calls.filter(call => call.action === 'category'))).every(call => call.id === '1'));
+  console.log('PASS Repeated Windows button/Enter searches exclude hidden regions and requests');
+  // Return through the existing application instead of a component-only fixture.
+  await page.reload(); await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await page.getByRole('button', { name: /Films.*categorieen/ }).click();
+  await page.locator('[data-channel-id="subtitle-test"]').click();
+  const subtitles = page.locator('.track-controls select').last();
+  await page.waitForFunction(() => document.querySelector('.track-controls select:last-child') && Array.from(document.querySelectorAll('.track-controls select')).at(-1)?.value === '-2');
+  assert.equal(await subtitles.inputValue(), '-2');
+  assert.equal(await page.locator('video track').evaluate(element => element.track.mode), 'showing');
+  await subtitles.selectOption('-1');
+  assert.equal(await page.locator('video track').evaluate(element => element.track.mode), 'disabled');
+  await page.locator('video').evaluate(video => { video.addTextTrack('subtitles', 'English', 'en'); });
+  await page.waitForTimeout(100);
+  assert.equal(await subtitles.inputValue(), '-1');
+  assert.equal(await page.locator('video track').evaluate(element => element.track.mode), 'disabled');
+  console.log('PASS Dutch subtitles auto-select, survive another failed subtitle, and stay off after manual choice');
+  assert.deepEqual(errors, []);
+} finally { await browser.close(); }

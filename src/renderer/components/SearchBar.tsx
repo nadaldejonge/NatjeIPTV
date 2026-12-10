@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { useRef } from "react";
 import { Filter, Loader2, Search } from "lucide-react";
 
 type Props = {
@@ -9,7 +10,7 @@ type Props = {
   countries: string[];
   hiddenCountries: string[];
   onChange: (value: string) => void;
-  onSearch: () => void;
+  onSearch: (query?: string) => void;
   onToggleCountry: (country: string) => void;
 };
 
@@ -24,23 +25,25 @@ export default function SearchBar({
   onSearch,
   onToggleCountry
 }: Props): ReactElement {
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="search-row">
       <label className="search-box">
         <Search size={18} />
         <input
+          ref={inputRef}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
-              onSearch();
+              onSearch(event.currentTarget.value);
             }
           }}
           placeholder={`Zoek ${scopeLabel}`}
           enterKeyHint="search"
         />
       </label>
-      <button className="search-action" onClick={() => onSearch()} disabled={!value.trim()}>
+      <button className="search-action" onClick={() => onSearch(inputRef.current?.value ?? value)} disabled={!value.trim()}>
         {isLoading ? <Loader2 className="spin" size={17} /> : <Search size={17} />}
         Zoeken
       </button>
