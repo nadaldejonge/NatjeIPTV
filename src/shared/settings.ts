@@ -43,6 +43,7 @@ export type StoredSettings = {
   recentWatched?: StoredFavorite[];
   hiddenCountries?: string[];
   countryFilterVersion?: number;
+  countryFilterAllowed?: string[];
   categoryPreferences?: Partial<Record<"live" | "series" | "movies", CategoryPreferences>>;
   lastGroup?: string;
   lastChannelId?: string;

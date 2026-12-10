@@ -61,7 +61,7 @@ export default function SearchBar({
                 <label key={country}>
                   <input type="checkbox" checked={enabled} onChange={() => onToggleCountry(country)} />
                   <span className="country-flag">{flagForCountry(country)}</span>
-                  <span>{country}</span>
+                  <span>{country === "OTHER" ? "Overige" : country === "GB" ? "GB / UK" : country}</span>
                 </label>
               );
             })}
@@ -75,7 +75,7 @@ export default function SearchBar({
 
 function flagForCountry(country: string): string {
   if (!/^[A-Z]{2}$/.test(country)) {
-    return "??";
+    return country === "ASIA" ? "🌏" : "▣";
   }
 
   return String.fromCodePoint(...country.split("").map((letter) => 127397 + letter.charCodeAt(0)));

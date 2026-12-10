@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { CSSProperties, KeyboardEvent, ReactElement } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import {
@@ -10,6 +10,8 @@ import {
   PictureInPicture2,
   Play,
   RotateCcw,
+  SkipBack,
+  SkipForward,
   Square,
   SunMedium,
   Volume2
@@ -67,6 +69,7 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
   const showAudioControls = canPlay && (channel?.kind === "episode" || channel?.kind === "series" || channel?.kind === "movie");
   const showSubtitleControls = canPlay;
   const useNativePlayer = electronApi.supportsNativePlayer;
+  const canSeek = canPlay && channel?.kind !== "live" && duration > 0 && !useNativePlayer;
 
   useEffect(() => {
     const onFullscreenChange = (): void => {
@@ -113,6 +116,7 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
     setUrlIndex(0);
     setSelectedSubtitle(-1);
     subtitleChoiceRef.current = false;
+    resumeTimeRef.current = 0;
   }, [channel?.id]);
 
   useEffect(() => {
@@ -248,7 +252,7 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
         setDuration(video.duration);
       }
     };
-    const onStalled = (): void => retryPlayback("Stream hapert, opnieuw verbinden...");
+    const onStalled = (): void => { if (!video.seeking) retryPlayback("Stream hapert, opnieuw verbinden..."); };
     const onError = (): void => {
       setHasError(true);
       const message = video.currentSrc.includes(".ts")
@@ -263,6 +267,7 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
     video.addEventListener("playing", onPlaying);
     video.addEventListener("pause", onPause);
     video.addEventListener("loadedmetadata", onLoadedMetadata);
+    video.addEventListener("durationchange", onLoadedMetadata);
     video.addEventListener("timeupdate", onTimeUpdate);
     video.addEventListener("stalled", onStalled);
     video.addEventListener("error", onError);
@@ -275,6 +280,7 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("loadedmetadata", onLoadedMetadata);
+      video.removeEventListener("durationchange", onLoadedMetadata);
       video.removeEventListener("timeupdate", onTimeUpdate);
       video.removeEventListener("stalled", onStalled);
       video.removeEventListener("error", onError);
@@ -304,6 +310,10 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
   }
 
   function togglePlayPause(): void {
+    if (useNativePlayer) {
+      if (isPaused) play(); else pause();
+      return;
+    }
     const video = videoRef.current;
     if (!video || !canPlay) {
       return;
@@ -315,6 +325,31 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
     }
 
     pause();
+  }
+
+  function seekTo(seconds: number): void {
+    const video = videoRef.current;
+    if (!video || !canSeek || !Number.isFinite(seconds)) return;
+    const target = Math.max(0, Math.min(duration, seconds));
+    try {
+      video.currentTime = target;
+      resumeTimeRef.current = target;
+      setCurrentTime(target);
+      showFullscreenControls();
+    } catch { onStatus("Spoelen is nog niet beschikbaar voor deze stream."); }
+  }
+
+  function handlePlayerKeyDown(event: KeyboardEvent<HTMLElement>): void {
+    showFullscreenControls();
+    if ((event.target as HTMLElement).closest("input, select, button, textarea") || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      if (!canSeek) return;
+      event.preventDefault();
+      seekTo((videoRef.current?.currentTime ?? currentTime) + (event.key === "ArrowRight" ? 10 : -10));
+    } else if (event.key === " ") {
+      event.preventDefault();
+      togglePlayPause();
+    }
   }
 
   function stop(): void {
@@ -365,9 +400,9 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
       className={isFullscreen ? `player-panel fullscreen ${fullscreenControlsVisible ? "controls-visible" : "controls-hidden"}` : "player-panel"}
       onMouseMove={showFullscreenControls}
       onMouseDown={showFullscreenControls}
-      onKeyDown={showFullscreenControls}
+      onKeyDown={handlePlayerKeyDown}
     >
-      <div className="video-frame" onClick={handleVideoClick} onDoubleClick={handleVideoDoubleClick}>
+      <div className="video-frame" tabIndex={canPlay ? 0 : -1} aria-label="Video · spatie voor pauze, pijltjes voor spoelen" onClick={handleVideoClick} onDoubleClick={handleVideoDoubleClick}>
         {canPlay && useNativePlayer ? (
           <div className="video-placeholder native-player-placeholder">
             Native Android TV-player actief
@@ -395,30 +430,6 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
             <strong>{loadingMessages[loadingTextIndex]}</strong>
           </div>
         )}
-        {canPlay && (
-          <div className="video-overlay-actions">
-            <button onClick={handlePictureInPictureClick} title="Picture-in-picture" aria-label="Picture-in-picture">
-              <PictureInPicture2 size={18} />
-            </button>
-            <button onClick={handleFullscreenClick} title="Fullscreen" aria-label="Fullscreen">
-              {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
-            </button>
-          </div>
-        )}
-        {canPlay && (
-          <div className="video-progress-overlay">
-            <button className="video-click-hint" aria-label={isPaused ? "Afspelen" : "Pauzeren"}>
-              {isPaused ? <Play size={20} /> : <Pause size={20} />}
-            </button>
-            <div className={duration > 0 ? "video-progress-track" : "video-progress-track live"}>
-              <span style={{ width: duration > 0 ? `${Math.min(100, (currentTime / duration) * 100)}%` : "100%" }} />
-            </div>
-            <div className="video-progress-time">
-              <span>{formatClock(currentTime)}</span>
-              <span>{duration > 0 ? formatClock(duration) : "Live"}</span>
-            </div>
-          </div>
-        )}
       </div>
       <div className="player-details">
         <div className="now-playing">
@@ -429,12 +440,31 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
           </div>
           <div className={hasError ? "player-state error" : "player-state"}>{playerState}</div>
         </div>
+        {canPlay && <div className="player-timeline">
+          <span>{formatClock(currentTime)}</span>
+          <input
+            type="range"
+            aria-label="Afspeelpositie"
+            aria-valuetext={`${formatClock(currentTime)} van ${formatClock(duration)}`}
+            min={0}
+            max={duration || 1}
+            step={1}
+            value={Math.min(currentTime, duration || 1)}
+            disabled={!canSeek}
+            onChange={(event) => seekTo(Number(event.target.value))}
+            style={{ "--seek-progress": `${duration > 0 ? Math.min(100, currentTime / duration * 100) : 0}%` } as CSSProperties}
+          />
+          <span>{duration > 0 ? formatClock(duration) : channel?.kind === "live" ? "LIVE" : "--:--"}</span>
+        </div>}
         <div className="player-controls">
-          <button className="icon-control" onClick={play} disabled={!canPlay} title="Play" aria-label="Play">
-            <Play size={18} />
+          <button className="icon-control" onClick={togglePlayPause} disabled={!canPlay} title={isPaused ? "Afspelen" : "Pauzeren"} aria-label={isPaused ? "Afspelen" : "Pauzeren"}>
+            {isPaused ? <Play size={18} /> : <Pause size={18} />}
           </button>
-          <button className="icon-control" onClick={pause} disabled={!canPlay} title="Pauze" aria-label="Pauze">
-            <Pause size={18} />
+          <button className="icon-control seek-control" onClick={() => seekTo((videoRef.current?.currentTime ?? currentTime) - 10)} disabled={!canSeek} title="10 seconden terug" aria-label="10 seconden terug">
+            <SkipBack size={18} /><small>10</small>
+          </button>
+          <button className="icon-control seek-control" onClick={() => seekTo((videoRef.current?.currentTime ?? currentTime) + 10)} disabled={!canSeek} title="10 seconden vooruit" aria-label="10 seconden vooruit">
+            <SkipForward size={18} /><small>10</small>
           </button>
           <button className="icon-control" onClick={stop} disabled={!canPlay} title="Stop" aria-label="Stop">
             <Square size={18} />
@@ -582,16 +612,6 @@ export default function PlayerPanel({ channel, programmeInfo, mpvAvailable, onPl
       clickTimerRef.current = null;
     }
     void toggleFullscreen();
-  }
-
-  function handleFullscreenClick(event: MouseEvent<HTMLButtonElement>): void {
-    event.stopPropagation();
-    void toggleFullscreen();
-  }
-
-  function handlePictureInPictureClick(event: MouseEvent<HTMLButtonElement>): void {
-    event.stopPropagation();
-    void togglePictureInPicture();
   }
 
   async function togglePictureInPicture(): Promise<void> {

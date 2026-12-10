@@ -21,7 +21,7 @@ import { BoundedCache, RequestContext } from "./lib/requestContext";
 import { captureTvFocus, restoreTvFocus } from "./lib/tvFocus";
 import { normalizeEpg } from "../shared/epg";
 import StartupScreen from "./components/StartupScreen";
-import { countryCodeFromText, migrateRegionFilters } from "./lib/countryGroups";
+import { countryCodeFromText, restoreCountrySelection } from "./lib/countryGroups";
 import { processSearchChunks, searchCategories } from "./lib/progressiveSearch";
 import type { StoredSettings, CategoryPreferences } from "../shared/settings";
 import { type CategoryEntry, emptyCategoryPreferences, matchesSearch, orderCategories } from "./lib/categoryPreferences";
@@ -312,7 +312,8 @@ export default function App(): ReactElement {
 
   function resetCountries(): void {
     setHiddenCountries([]);
-    void electronApi.updateSettings({ hiddenCountries: [] });
+    restoredSettings.current.countryFilterAllowed = undefined;
+    void electronApi.updateSettings({ hiddenCountries: [], countryFilterAllowed: undefined });
   }
 
   function hideAllCountries(countries: string[]): void {
@@ -320,7 +321,8 @@ export default function App(): ReactElement {
     setHiddenCountries(next);
     const preferences = removeCountryOverrides(countries);
     setCategoryPreferences(preferences);
-    void electronApi.updateSettings({ hiddenCountries: next, categoryPreferences: preferences });
+    restoredSettings.current.countryFilterAllowed = [];
+    void electronApi.updateSettings({ hiddenCountries: next, categoryPreferences: preferences, countryFilterAllowed: [] });
   }
 
   const browsingChannel = useMemo(
@@ -377,8 +379,8 @@ export default function App(): ReactElement {
   const shownCategoryKeys = useMemo(() => new Set(currentCategoryPreferences.shown ?? []), [currentCategoryPreferences.shown]);
   const recentChannels = useMemo(() => recentWatched.filter((channel) => channel.section === "live" && !isHiddenCountryGroup(channel.group)), [recentWatched, hiddenCountries, shownCategoryKeys, categoryKeyByName, portal]);
   const categoryEntries = useMemo<CategoryEntry[]>(() => portal
-    ? sectionCategories.map((item) => ({ key: `xtream:${item.category_id}`, name: item.category_name, countryHidden: hiddenCountries.includes(countryCodeFromText(item.category_name) ?? "") }))
-    : [...new Set(playlistChannels.map((channel) => channel.group))].sort().map((name) => ({ key: `m3u:${name}`, name, countryHidden: hiddenCountries.includes(countryCodeFromText(name) ?? "") })),
+    ? sectionCategories.map((item) => ({ key: `xtream:${item.category_id}`, name: item.category_name, countryHidden: hiddenCountries.includes(countryCodeFromText(item.category_name) ?? "OTHER") }))
+    : [...new Set(playlistChannels.map((channel) => channel.group))].sort().map((name) => ({ key: `m3u:${name}`, name, countryHidden: hiddenCountries.includes(countryCodeFromText(name) ?? "OTHER") })),
   [portal, sectionCategories, playlistChannels, hiddenCountries]);
   const orderedCategoryEntries = useMemo(() => orderCategories(categoryEntries, currentCategoryPreferences.order), [categoryEntries, currentCategoryPreferences.order]);
 
@@ -563,13 +565,14 @@ export default function App(): ReactElement {
 
       {
         const saved = restoredSettings.current;
-        const hidden = migrateRegionFilters(
+        const selection = restoreCountrySelection(
           [...loadedPortal.liveCategories, ...loadedPortal.seriesCategories, ...loadedPortal.vodCategories].map((item) => item.category_name),
-          options?.auto ? saved.hiddenCountries ?? [] : hiddenCountries, saved.countryFilterVersion
+          options?.auto ? saved.hiddenCountries ?? [] : hiddenCountries, saved.countryFilterVersion, saved.countryFilterAllowed
         );
+        const hidden = selection.hidden;
         setHiddenCountries(hidden);
-        restoredSettings.current = { ...saved, hiddenCountries: hidden, countryFilterVersion: 2 };
-        await electronApi.updateSettings({ hiddenCountries: hidden, countryFilterVersion: 2 });
+        restoredSettings.current = { ...saved, hiddenCountries: hidden, countryFilterAllowed: selection.allowed, countryFilterVersion: 3 };
+        await electronApi.updateSettings({ hiddenCountries: hidden, countryFilterAllowed: selection.allowed, countryFilterVersion: 3 });
         if (!loginRequests.current.isCurrent(ticket)) return;
       }
       if (isTv) {
@@ -578,7 +581,7 @@ export default function App(): ReactElement {
         setStartupStage("Eerste categorie en zenderafbeeldingen voorbereiden");
         const savedCategories = (options?.auto ? saved.categoryPreferences : categoryPreferences)?.live ?? emptyCategoryPreferences;
         const visible = orderCategories(loadedPortal.liveCategories.map((item) => ({ ...item, key: `xtream:${item.category_id}` })), savedCategories.order)
-          .filter((item) => (savedCategories.shown?.includes(item.key) || !hidden.includes(countryCodeFromText(item.category_name) ?? "")) && !savedCategories.hidden.includes(item.key));
+          .filter((item) => (savedCategories.shown?.includes(item.key) || !hidden.includes(countryCodeFromText(item.category_name) ?? "OTHER")) && !savedCategories.hidden.includes(item.key));
         const first = visible.find((item) => item.category_name === saved.lastGroup) ?? visible[0];
         if (first) {
           try {
@@ -992,11 +995,13 @@ export default function App(): ReactElement {
   function toggleCountryVisibility(country: string): void {
     const preferences = removeCountryOverrides([country]);
     setCategoryPreferences(preferences);
-    setHiddenCountries((current) => {
-      const next = current.includes(country) ? current.filter((item) => item !== country) : [...current, country].sort();
-      void electronApi.updateSettings({ hiddenCountries: next, categoryPreferences: preferences });
-      return next;
-    });
+    const next = hiddenCountries.includes(country) ? hiddenCountries.filter((item) => item !== country) : [...hiddenCountries, country].sort();
+    const allowed = restoredSettings.current.countryFilterAllowed;
+    const nextAllowed = allowed ? next.includes(country) ? allowed.filter((code) => code !== country) : [...new Set([...allowed, country])] : undefined;
+    restoredSettings.current.countryFilterAllowed = nextAllowed;
+    setHiddenCountries(next);
+    contentRequests.current.invalidate(); setLoadingGroup(null); setLoadState("ready");
+    void electronApi.updateSettings({ hiddenCountries: next, categoryPreferences: preferences, countryFilterAllowed: nextAllowed });
   }
 
   function removeCountryOverrides(countries: string[]): NonNullable<StoredSettings["categoryPreferences"]> {
@@ -1006,7 +1011,7 @@ export default function App(): ReactElement {
       if (!preferences?.shown?.length) continue;
       const categories = portal ? target === "live" ? portal.liveCategories : target === "series" ? portal.seriesCategories : portal.vodCategories : [];
       const names = new Map(categories.map((item) => [`xtream:${item.category_id}`, item.category_name]));
-      next[target] = { ...preferences, shown: preferences.shown.filter((key) => !countries.includes(countryCodeFromText(key.startsWith("m3u:") ? key.slice(4) : names.get(key) ?? "") ?? "")) };
+      next[target] = { ...preferences, shown: preferences.shown.filter((key) => !countries.includes(countryCodeFromText(key.startsWith("m3u:") ? key.slice(4) : names.get(key) ?? "") ?? "OTHER")) };
     }
     return next;
   }
@@ -1031,8 +1036,8 @@ export default function App(): ReactElement {
   function isHiddenCountryGroup(group: string): boolean {
     const key = portal ? categoryKeyByName.get(group) : `m3u:${group}`;
     if (key && shownCategoryKeys.has(key)) return false;
-    const code = countryCodeFromText(group);
-    return Boolean(code && hiddenCountries.includes(code));
+    const code = countryCodeFromText(group) ?? "OTHER";
+    return hiddenCountries.includes(code);
   }
 
   const errorPanel = errorDetails ? (

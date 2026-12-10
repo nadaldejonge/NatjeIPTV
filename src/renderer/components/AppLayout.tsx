@@ -58,7 +58,7 @@ export default function AppLayout(props: Props): ReactElement {
     const codes = new Set<string>();
     const sourceGroups = props.categoryEntries.map((group) => group.name);
     for (const group of sourceGroups) {
-      const code = countryCodeFromText(group);
+      const code = countryCodeFromText(group) ?? "OTHER";
       if (code && group !== "Favorieten") {
         codes.add(code);
       }
@@ -149,7 +149,7 @@ export default function AppLayout(props: Props): ReactElement {
         )}
 
         <section className="content-grid">
-          {props.loadState === "loading" && (
+          {props.loadState === "loading" && !props.activeGroup.startsWith("Zoeken:") && (
             <div className="content-loading">
               <span />
               <span />

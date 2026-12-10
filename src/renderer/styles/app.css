@@ -642,6 +642,20 @@ select:focus-visible {
   width: 100%;
   height: 100%;
   border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.search-box input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  transform: none;
+  z-index: auto;
+}
+
+.search-box > svg {
+  flex: 0 0 auto;
 }
 
 .counter {
@@ -901,13 +915,14 @@ select:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    "now state"
+    "now now"
+    "timeline timeline"
     "controls tracks";
   gap: 14px;
   align-items: end;
-  max-height: 42vh;
-  overflow: hidden;
-  padding: 88px 30px 28px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 52px 28px 24px;
   background: linear-gradient(0deg, rgb(0 0 0 / 72%), rgb(0 0 0 / 28%) 62%, transparent);
   opacity: 1;
   transition: opacity 240ms ease;
@@ -1098,7 +1113,6 @@ select:focus-visible {
 .player-panel.fullscreen .now-playing {
   grid-area: now;
   min-width: 0;
-  pointer-events: none;
 }
 
 .now-playing h2 {
@@ -1153,6 +1167,69 @@ select:focus-visible {
   padding: 0;
 }
 
+.player-timeline {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  color: #e6e6e6;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.player-panel.fullscreen .player-timeline {
+  grid-area: timeline;
+}
+
+.player-timeline input[type="range"] {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transform: none;
+}
+
+.player-timeline input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, #fff var(--seek-progress, 0%), #555 var(--seek-progress, 0%));
+}
+
+.player-timeline input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 12%);
+}
+
+.player-timeline input:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.player-controls .seek-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+
+.seek-control small {
+  font-size: 9px;
+  line-height: 10px;
+}
+
 .track-controls {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1166,7 +1243,6 @@ select:focus-visible {
 }
 
 .player-panel.fullscreen .player-state {
-  grid-area: state;
   justify-self: end;
 }
 
@@ -1444,9 +1520,10 @@ select:focus-visible {
     grid-template-columns: 1fr;
     grid-template-areas:
       "now"
+      "timeline"
       "controls"
       "tracks";
-    padding: 72px 16px 18px;
+    padding: 40px 16px 18px;
   }
 }
 

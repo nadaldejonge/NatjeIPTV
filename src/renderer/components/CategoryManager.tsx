@@ -21,9 +21,10 @@ export default function CategoryManager(props: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const hidden = useMemo(() => new Set(draft.hidden), [draft.hidden]);
+  const isHidden = (item: CategoryEntry) => hidden.has(item.key) || Boolean(item.countryHidden && !draft.shown?.includes(item.key));
   const ordered = useMemo(() => orderCategories(props.categories, draft.order), [props.categories, draft.order]);
   const rows = ordered.filter((item) => matchesSearch(item.name, "", query) &&
-    (tab === "all" || (tab === "hidden" ? hidden.has(item.key) : !hidden.has(item.key))));
+    (tab === "all" || (tab === "hidden" ? isHidden(item) : !isHidden(item))));
   const toggle = (key: string) => setSelected((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
   const changeVisibility = (hide: boolean) => {
     const next = new Set(draft.hidden);

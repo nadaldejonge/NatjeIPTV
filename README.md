@@ -4,9 +4,9 @@ Natje's IPTV player for **Android TV and Windows**, built with React, TypeScript
 
 ## Download
 
-[Download the Windows 0.1.17 installer](https://github.com/nadaldejonge/NatjeIPTV/releases/download/v0.1.17/Natje-IPTV-Windows-Setup-0.1.17.exe).
+[Download the Windows 0.1.18 installer](https://github.com/nadaldejonge/NatjeIPTV/releases/download/v0.1.18/Natje-IPTV-Windows-Setup-0.1.18.exe).
 
-Windows 0.1.17 includes repeated-search fixes, migration of saved country filters for ASIA and EX-YU, recognition of decorated category names, automatic Dutch subtitle selection when available, and safer settings saves. Existing login details, preferences, history and cache use the same application profile. Subtitle/audio selection is available in the built-in player for supported streams; MPV also prefers Dutch subtitles for formats played externally.
+Windows 0.1.18 adds one integrated playback panel with a draggable timeline, 10-second backward/forward buttons, playback controls, audio/subtitle selection and the existing brightness slider. It fixes the enlarged search-input focus outline and keeps search results visible while more categories load. Country filters recognise 4K/8K groups and aliases such as UK/GB; restrictive saved selections also exclude unclassified and newly added regions until enabled. Existing login details, preferences, history and cache use the same application profile. Subtitle/audio selection is available in the built-in player for supported streams; MPV also prefers Dutch subtitles for formats played externally.
 
 [Download the Android TV 0.1.16 APK](https://github.com/nadaldejonge/NatjeIPTV/releases/tag/v0.1.16).
 
